@@ -42,6 +42,18 @@ Over WiFi you can do all the same as above (except showing Wifi password), plus:
 
 ![](img/img_pid_settings.png)  ![](img/img_admin.png) 
 
+## Persistent Configuration
+
+Startup parameters (default temperature, default PID configuration, display
+settings, WiFi AP settings, and program steps) are stored as a raw binary
+struct in a **LittleFS** file named `config` on the ESP8266's internal flash.
+Settings are loaded at boot and written back when you click **SAVE TO FLASH**
+in the web UI, or automatically when the autotuner completes.
+
+See **[docs/CONFIG.md](docs/CONFIG.md)** for the full reference: storage
+backend details, every persisted field with its data type and default value,
+and the exact save/load trigger points.
+
 ## Program mode
 
 In this mode the thermostat runs a simple program like "heat up to 100°C, keep the temperature for one hour, then cool down to 50°C, keep it for three hours, then turn off the heater". The "program mode" can only be set via WiFi, but once set and saved to flash, it can be turned on with a physical button. Here's what the program mode control panel looks like:
