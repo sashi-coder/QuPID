@@ -111,18 +111,40 @@ Wiring plan is not ready yet, but you have this:
 
 * Triac, or a solid-state relay -> D4
 
-<a name="flashing"></a>
-## Flashing the firmware
+## Flashing
 
-[Here](https://nodemcu.readthedocs.io/en/latest/flash/) is an article about flashing NodeMCU. In short, you will need either the CLI tool [esptool](https://github.com/espressif/esptool) or GUI app [NodeMCU flasher](https://github.com/marcelstoer/nodemcu-pyflasher), install it, then download and unpack the latest available release of QuPID and write both files in your ESP8266 module.
+This project is built and flashed with [PlatformIO](https://platformio.org/), either via [PlatformIO Core (CLI)](https://docs.platformio.org/en/latest/core/installation/index.html) or the [PlatformIO IDE extension for VSCode](https://platformio.org/install/ide?install=vscode). The `platformio.ini` in this repository already defines the `env:nodemcuv2` environment (`espressif8266` platform, `arduino` framework) with all needed libraries bundled, so no manual library hunt is required.
 
+### Build and upload the firmware
 
-## Compilation
+```
+pio run -e nodemcuv2 -t upload
+```
 
-All you need is [https://platformio.org/](Platformio). This repository contains all needed libraries and other dependencies, so no library hunt is needed.
+### Build and upload the filesystem image
+
+`platformio.ini` sets `board_build.filesystem = littlefs`, which means the web UI assets under `data/` are packed into a separate LittleFS image that must be uploaded independently of the firmware:
+
+```
+pio run -e nodemcuv2 -t uploadfs
+```
 
 >[!IMPORTANT]
->Don't forget to build and upload Filesystem Image!
+>Don't forget to build and upload the Filesystem Image (`uploadfs`) in addition to the firmware (`upload`) — the device won't serve the web UI without it.
+
+### Upload speed
+
+`upload_speed` is set to `921600` in `platformio.ini` for fast uploads. If you're using an unreliable USB-serial adapter and see upload/sync errors, lower this value. `platformio.ini` already contains commented-out alternatives you can uncomment (choosing only one at a time):
+
+```ini
+;upload_speed = 460800
+; upload_speed = 230400
+; upload_speed = 115200
+```
+
+### CPU frequency
+
+`board_build.f_cpu = 80000000L` (80 MHz) is set deliberately for lower power draw, instead of the default 160 MHz. This does not need to be changed by the user.
 
 
 ## Third-party libraries and stuff used in the sketch
