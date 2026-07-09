@@ -48,6 +48,7 @@ SOFTWARE.
 #include <Wire.h>
 #include <QuickPID.h>
 #include <LittleFS.h>
+#include "encoder_core.h" // debounced quadrature decoder (pure C, hardware-independent)
 #include <GyverPortal.h>
 #include <GyverMAX6675.h>
 #include <PinButton.h>
@@ -195,11 +196,10 @@ uint8_t Display_brightness = 10;
 unsigned long Display_update_time = 0;
 int Display_heartbeat_increment = -1;
 
-// previous encoder CLK value (set in the interrupt handler)
-bool Encoder_CLK_prev = false;
-
-// previous encoder DT value (set in the interrupt handler)
-bool Encoder_DT_prev = false;
+// debounced quadrature decoder state (see encoder_core.h). Holds the
+// state-machine node between interrupt calls; replaces the old naive
+// single-edge CLK/DT sampling that was prone to contact-bounce glitches.
+unsigned char Encoder_decoder_state = R_START;
 
 // current encoder value. used directly as a setpoint (set in the interrupt handler).
 uint16_t Encoder_value = 0;
@@ -592,24 +592,29 @@ void update_sensor()
  */
 IRAM_ATTR void encoder_int()
 {
+  // Sample the raw pin levels as before, but feed them through the
+  // debounced full-step gray-code decoder in encoder_core.c instead of
+  // acting on a single CLK edge directly. That decoder only reports
+  // DIR_CW/DIR_CCW once a full detent has genuinely completed, so
+  // contact bounce (repeated/partial transitions) no longer causes the
+  // setpoint to jump by 2+ or reverse direction on a single click.
+  unsigned char pinA = digitalRead(ENC_CLK_PIN);
+  unsigned char pinB = digitalRead(ENC_DT_PIN);
 
-  bool clk = digitalRead(ENC_CLK_PIN);
-  bool dt = digitalRead(ENC_DT_PIN);
+  Encoder_decoder_state = encoder_process(Encoder_decoder_state, pinA, pinB);
 
-  if (clk && !Encoder_CLK_prev)
+  if (Encoder_decoder_state & DIR_CW)
   {
-    if (dt && !Encoder_DT_prev)
-    {
-      Encoder_value++;
-    }
-    else
-    {
-      Encoder_value--;
-    }
+    // CW rotation completed a detent: increase the setpoint (same polarity
+    // as the previous naive ISR's "clk rising + dt high" branch).
+    Encoder_value++;
   }
-
-  Encoder_CLK_prev = clk;
-  Encoder_DT_prev = dt;
+  else if (Encoder_decoder_state & DIR_CCW)
+  {
+    // CCW rotation completed a detent: decrease the setpoint (same
+    // polarity as the previous naive ISR's "clk rising + dt low" branch).
+    Encoder_value--;
+  }
 
   Encoder_value = constrain(Encoder_value, Conf.Setpoint_min, Conf.Setpoint_max);
 }
