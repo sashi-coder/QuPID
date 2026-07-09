@@ -53,6 +53,7 @@ SOFTWARE.
 #include <PinButton.h>
 #include <max7219.h>
 #include <PID_AutoTune_v0.h>
+#include "encoder.h"
 
 struct struct_config
 {
@@ -195,11 +196,9 @@ uint8_t Display_brightness = 10;
 unsigned long Display_update_time = 0;
 int Display_heartbeat_increment = -1;
 
-// previous encoder CLK value (set in the interrupt handler)
-bool Encoder_CLK_prev = false;
-
-// previous encoder DT value (set in the interrupt handler)
-bool Encoder_DT_prev = false;
+// hardware-decoupled quadrature decode state (see src/encoder.h), updated
+// from the interrupt handler
+encoder_state_t Encoder_state;
 
 // current encoder value. used directly as a setpoint (set in the interrupt handler).
 uint16_t Encoder_value = 0;
@@ -589,27 +588,28 @@ void update_sensor()
 
 /**
  * @brief The interrupt on any change of the encoder CLK pin
+ *
+ * Raw pin levels are read here (the only place hardware is touched); the
+ * actual quadrature decode/debounce logic lives in the hardware-free
+ * encoder module (src/encoder.h / src/encoder.cpp) so it can be unit
+ * tested off-target.
  */
 IRAM_ATTR void encoder_int()
 {
 
-  bool clk = digitalRead(ENC_CLK_PIN);
-  bool dt = digitalRead(ENC_DT_PIN);
+  uint8_t clk = digitalRead(ENC_CLK_PIN);
+  uint8_t dt = digitalRead(ENC_DT_PIN);
 
-  if (clk && !Encoder_CLK_prev)
+  int8_t delta = encoder_update(&Encoder_state, clk, dt);
+
+  if (delta > 0)
   {
-    if (dt && !Encoder_DT_prev)
-    {
-      Encoder_value++;
-    }
-    else
-    {
-      Encoder_value--;
-    }
+    Encoder_value++;
   }
-
-  Encoder_CLK_prev = clk;
-  Encoder_DT_prev = dt;
+  else if (delta < 0)
+  {
+    Encoder_value--;
+  }
 
   Encoder_value = constrain(Encoder_value, Conf.Setpoint_min, Conf.Setpoint_max);
 }
@@ -1332,6 +1332,7 @@ void setup()
   pinMode(ENC_BUTTON_PIN, INPUT_PULLUP);
   pinMode(ENC_CLK_PIN, INPUT_PULLUP);
   pinMode(ENC_DT_PIN, INPUT_PULLUP);
+  encoder_init(&Encoder_state);
   attachInterrupt(digitalPinToInterrupt(ENC_CLK_PIN), encoder_int, CHANGE);
 
   Serial.println("\nSet default configuration");
